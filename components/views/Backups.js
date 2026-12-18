@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import {
   Archive, ArchiveRestore, Download, Trash2, Eye, ArrowLeft, Lock,
-  ShieldCheck, Camera, Terminal, HardDriveDownload, Inbox, Undo2,
+  ShieldCheck, Camera, Laptop, HardDriveDownload, Inbox, Undo2, ChevronRight,
 } from 'lucide-react';
 import Panel from '@/components/ui/Panel';
 import { CategoryIcon } from '@/lib/icons';
@@ -16,7 +16,7 @@ import {
 const UNCAT = { id: '__uncategorized__', name: 'Uncategorized', color: '#8A93A6', icon: 'MoreHorizontal' };
 
 
-export default function Backups({ store }) {
+export default function Backups({ store, goTo }) {
   const { snapshots, createSnapshot, getSnapshot, deleteSnapshot, transactions } = store;
   const toast = useToast();
   const [label, setLabel] = useState('');
@@ -144,7 +144,7 @@ export default function Backups({ store }) {
                     {s.label || formatStamp(s.createdAt)}
                     {s.source === 'script' && (
                       <span className="flex items-center gap-1 text-[9px] font-mono uppercase tracking-wide text-paper-500 border border-ink-border rounded px-1.5 py-0.5 shrink-0">
-                        <Terminal size={9} /> cli
+                        <Laptop size={9} /> from computer
                       </span>
                     )}
                   </div>
@@ -170,19 +170,24 @@ export default function Backups({ store }) {
         )}
       </Panel>
 
-      <Panel title="Backup to your project folder" eyebrow="npm run backup">
-        <div className="flex items-start gap-2.5 text-xs text-paper-300 leading-relaxed">
-          <HardDriveDownload size={15} className="text-signal-violet mt-0.5 shrink-0" />
-          <div className="space-y-2 min-w-0">
+      {/* Written for the people using the app. The developer's own
+          `npm run backup` route is documented in backups/README.md, not here. */}
+      <Panel title="Keep a copy on your device">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="flex items-start gap-2.5 text-xs text-paper-300 leading-relaxed flex-1 min-w-0">
+            <HardDriveDownload size={15} className="text-signal-violet mt-0.5 shrink-0" />
             <p>
-              Run <code className="font-mono text-paper-100 bg-ink-850 rounded px-1.5 py-0.5">npm run backup</code>{' '}
-              in the project to write a timestamped copy into the{' '}
-              <code className="font-mono text-paper-100 bg-ink-850 rounded px-1.5 py-0.5">backups/</code> folder
-              and store the same snapshot here. Those files are gitignored, so your spend records never
-              reach the public repository.
+              Want a copy of your data? Press <span className="text-paper-100">Download</span> next to
+              any backup above, or go to <span className="text-paper-100">Settings → Export</span> to
+              download everything you have right now.
             </p>
-            <p className="text-paper-500 font-mono text-[11px]">see backups/README.md for setup</p>
           </div>
+          <button
+            onClick={() => goTo?.('settings')}
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-ink-border bg-ink-850 hover:bg-ink-700 px-3.5 py-2 text-xs text-paper-100 transition-colors shrink-0"
+          >
+            Go to Export <ChevronRight size={13} />
+          </button>
         </div>
       </Panel>
     </div>
