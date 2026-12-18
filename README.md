@@ -1,10 +1,10 @@
 # SpendLedger — Daily Finance Cockpit
 
-A personal, daily-use finance dashboard with real accounts: sign in with an email OTP code or a password, and your categories, transactions, and budgets are stored privately in your own database — accessible from any device. Built with Next.js (App Router) + Tailwind + Recharts + Supabase (Auth + Postgres).
+A personal, daily-use finance dashboard with real accounts: sign in with your email and password, and your categories, transactions, and budgets are stored privately in your own database — accessible from any device. Built with Next.js (App Router) + Tailwind + Recharts + Supabase (Auth + Postgres).
 
 ## Features
 
-- **Accounts** — sign in via a 6-digit email OTP code (no password needed) or a traditional email + password. New accounts are created automatically the first time you sign in.
+- **Accounts** — email + password. A new account confirms its email once by link; after that you sign in with your password only. Signing in with an email that has no account takes you to **Create account** with the email filled in. **Forgot password?** emails a reset link that opens a new-password page. The app sends only these two emails, and each send button waits 60 seconds before it can be pressed again.
 - **Per-user data** — every category, transaction, and budget is scoped to your account via Postgres Row Level Security; nobody else can read or write your rows, even with the same database.
 - **Add spend (front page)** — the app opens straight into the quick daily-entry form, tuned for mobile: amount, category (icon grid), date, payment method, optional note.
 - **Overview cockpit** — total spent this month, remaining balance, daily average, projected month-end total, category breakdown donut chart, daily spend bar chart, budget gauges, recent entries, and an auto-generated insight on your top spend category.
@@ -20,7 +20,12 @@ A personal, daily-use finance dashboard with real accounts: sign in with an emai
 2. Once it's created, open **SQL Editor** in the left sidebar, click **New query**, paste in the entire contents of `supabase/schema.sql` from this repo, and click **Run**.
    This creates all the tables, locks them down with Row Level Security so users can only ever see their own data, and sets up a trigger that automatically gives every new signup a starter set of 11 categories.
 3. Go to **Project Settings → API**. You'll need two values from here in a moment: the **Project URL** and the **anon public** key.
-4. (Recommended) Go to **Authentication → Providers → Email** and make sure "Email" is enabled. For the OTP flow to send a typeable 6-digit code (not just a magic link), open **Authentication → Email Templates → Magic Link** and confirm the template includes `{{ .Token }}` — Supabase's default template already does.
+4. Go to **Authentication → Providers → Email**: make sure **Email** is enabled and **Confirm email** is on.
+5. Go to **Authentication → Emails → Templates** and paste in the two templates from `supabase/email-templates/` — `confirm-signup.html` into **Confirm signup** and `reset-password.html` into **Reset password**. Their links point at the app's `/auth/confirm` page, which is what makes them sign people in.
+6. Go to **Authentication → URL Configuration**. Set **Site URL** to your live address, and add both `http://localhost:3000/**` and `https://<your-app>.vercel.app/**` to **Redirect URLs**. A link whose address is not on that list falls back to the Site URL.
+7. **Email sending.** Supabase's built-in sender only delivers a few emails an hour, so set up your own under **Authentication → Emails → SMTP Settings**. Without a domain of your own, Gmail works: turn on 2-Step Verification, create an app password at myaccount.google.com/apppasswords, then use host `smtp.gmail.com`, port `465`, your Gmail address as username and sender, and the app password. (Resend's `onboarding@resend.dev` sender only delivers to your own Resend account address, so sign-ups for anyone else fail with "Error sending confirmation email".) Then set a small cap under **Authentication → Rate Limits**.
+
+**Existing project?** Run `supabase/migrations/006_email_account_status.sql` in the SQL Editor; it adds the lookup that tells the sign-in page whether an email has an account.
 
 ## 2. Configure environment variables
 
@@ -40,7 +45,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000 — you'll be redirected to `/login`. Sign up with either method, and you'll land on the Add Spend screen with your 11 starter categories ready to go.
+Open http://localhost:3000 — you'll be redirected to `/login`. Choose **New here? Create an account**, confirm your email from the link we send, and you'll land on the Add Spend screen with your 11 starter categories ready to go.
 
 ## 4. Deploy to Vercel
 
@@ -60,14 +65,21 @@ vercel env add NEXT_PUBLIC_SUPABASE_ANON_KEY
 vercel --prod
 ```
 
-One more thing in Supabase once you have your live URL: go to **Authentication → URL Configuration** and add your Vercel domain (e.g. `https://spendledger.vercel.app`) to **Site URL** and **Redirect URLs**, so email links and OTP flows work correctly in production.
+One more thing in Supabase once you have your live URL: go to **Authentication → URL Configuration** and add your Vercel domain (e.g. `https://spendledger.vercel.app`) to **Site URL** and **Redirect URLs** (as `https://spendledger.vercel.app/**`), so the confirmation and reset links work in production.
 
 ## Project structure
 
 ```
 app/                    Next.js App Router entry
-app/login/page.js        Sign in / sign up page (email OTP + password)
-app/auth/callback/route.js   Exchanges a magic-link code for a session
+app/login/page.js        Sign in (email + password)
+app/signup/page.js       Create an account (sends the one confirmation email)
+app/forgot-password/page.js  Emails a password-reset link
+app/reset-password/page.js   New + confirm password, after the reset link
+app/auth/confirm/route.js    Verifies both emails' links and signs the user in
+app/auth/callback/route.js   Older ?code= links, kept so they still work
+components/auth/          The shared sign-in card, fields and buttons
+lib/authHelpers.js        Sign-in rules: which pages need a session, safe redirects, password checks
+supabase/email-templates/ The two email templates to paste into Supabase
 middleware.js             Refreshes the Supabase session + protects routes
 components/AppShell.js    Navigation shell (sidebar/bottom nav) + view routing
 components/views/         Overview, AddEntry, Transactions, Budgets, Categories, SettingsView

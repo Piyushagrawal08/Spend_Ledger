@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
+import { authRedirectFor } from '@/lib/authHelpers';
 
 export async function middleware(request) {
   // /demo renders fabricated data with no session of its own. Returning before
@@ -32,18 +33,19 @@ export async function middleware(request) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { pathname } = request.nextUrl;
-  const isAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/auth');
+  // Which pages need a session, which are for signed-out visitors only, and
+  // where a stray email-link token goes — all decided in lib/authHelpers.js
+  // so the rules are unit-tested rather than only exercised by hand.
+  const target = authRedirectFor({
+    pathname: request.nextUrl.pathname,
+    searchParams: request.nextUrl.searchParams,
+    signedIn: Boolean(user),
+  });
 
-  if (!user && !isAuthRoute) {
+  if (target) {
     const url = request.nextUrl.clone();
-    url.pathname = '/login';
-    return NextResponse.redirect(url);
-  }
-
-  if (user && pathname.startsWith('/login')) {
-    const url = request.nextUrl.clone();
-    url.pathname = '/';
+    url.pathname = target.pathname;
+    url.search = target.search;
     return NextResponse.redirect(url);
   }
 

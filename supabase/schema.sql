@@ -226,6 +226,40 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
 
+-- ── Sign-in lookup (migration 006) ─────────────────────────────────────
+-- Lets the sign-in pages tell an unknown email from a wrong password, which
+-- Supabase Auth deliberately does not. Accepted trade-off: anyone can learn
+-- whether an address has an account — that and nothing else.
+
+create or replace function public.email_account_status(p_email text)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case
+    when exists (
+      select 1 from auth.users u
+      where lower(u.email) = lower(trim(p_email))
+        and u.deleted_at is null
+        and u.email_confirmed_at is not null
+    ) then 'confirmed'
+    when exists (
+      select 1 from auth.users u
+      where lower(u.email) = lower(trim(p_email))
+        and u.deleted_at is null
+    ) then 'unconfirmed'
+    else 'none'
+  end;
+$$;
+
+comment on function public.email_account_status(text) is
+  'none | unconfirmed | confirmed — whether an email has a SpendLedger account. Used by /login, /signup and /forgot-password.';
+
+revoke all on function public.email_account_status(text) from public;
+grant execute on function public.email_account_status(text) to anon, authenticated;
+
 -- ── Lending ledger (money between you and a friend) ────────────────────
 -- Deliberately OUTSIDE the tables above. Lending is not spending and being
 -- repaid is not income: the money buys nothing and belongs to no budget, it

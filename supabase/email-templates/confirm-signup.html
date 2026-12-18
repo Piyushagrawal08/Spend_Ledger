@@ -1,0 +1,12 @@
+<!--
+  Supabase -> Authentication -> Emails -> Templates -> "Confirm signup"
+  Subject: Confirm your SpendLedger account
+
+  {{ .RedirectTo }} is the app's /auth/confirm address, sent by /signup and
+  /login. It must be on Authentication -> URL Configuration -> Redirect URLs.
+-->
+<h2>Confirm your email</h2>
+<p>Welcome to SpendLedger. Click below to confirm your email address and open your account.</p>
+<p><a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email">Confirm my email</a></p>
+<p>After this you sign in with your email and password.</p>
+<p style="color:#888;font-size:12px">If you did not create a SpendLedger account, you can ignore this email.</p>
