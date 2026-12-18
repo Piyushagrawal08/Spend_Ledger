@@ -466,6 +466,7 @@ extension, so without it a test cannot import a component at all.
 | `tests/lending.test.js` | direction carries the sign, a repayment nets down, the two headline figures never cancel, deleted people keep separate buckets, and lending never reaches the spend ledger |
 | `tests/lendingView.test.js` | the Lending screen renders, states each balance the right way round, and survives an empty store |
 | `tests/authHelpers.test.js` | signed-out visitors reach only the sign-in pages, `/reset-password` needs a session, stray email-link tokens are forwarded, redirects never leave the site, new-password rules, and plain-English errors |
+| `tests/backupsView.test.js` | the Backups screen speaks to users: points at Download and Settings → Export, carries no developer instructions (`npm run backup` lives in `backups/README.md`), and tags script-made snapshots "from computer" |
 
 These are money calculations, so the suite is mutation-checked: breaking the
 boundary comparison in `cashBalanceBefore`, dropping the opening-balance anchor,
