@@ -17,12 +17,48 @@ Tailwind + Recharts, on Supabase (Postgres + auth + row-level security).
 |---|---|---|---|
 | `/` | `app/page.js` → `AppShell` | required | the real app, live Supabase data |
 | `/demo` | `app/demo/page.js` | **none** | same UI, fabricated in-memory data |
-| `/login` | `app/login/page.js` | public | email OTP or password |
-| `/auth/callback` | `app/auth/callback/route.js` | public | OAuth/magic-link code exchange |
+| `/login` | `app/login/page.js` | signed-out only | email + password sign-in |
+| `/signup` | `app/signup/page.js` | signed-out only | create an account; one confirmation email |
+| `/forgot-password` | `app/forgot-password/page.js` | signed-out only | one password-reset email |
+| `/reset-password` | `app/reset-password/page.js` | session from the reset link | new + confirm password |
+| `/auth/confirm` | `app/auth/confirm/route.js` | public | verifies both emails' `token_hash` links |
+| `/auth/callback` | `app/auth/callback/route.js` | public | legacy PKCE `?code=` links only |
 
 `middleware.js` redirects unauthenticated traffic to `/login`. It returns
 **before** constructing the Supabase client for `/demo`, so the demo renders
 with no credentials and can never read a real session cookie.
+
+Which page needs a session is decided by `authRedirectFor()` in
+`lib/authHelpers.js` (unit-tested), not inline in the middleware: no session →
+`/login`; a session on a signed-out-only page → `/`; `/reset-password` without
+a session → `/login?error=reset-expired`; an email-link `token_hash` that
+landed on the wrong path → forwarded to `/auth/confirm`.
+
+### Sign-in flow
+
+**Email + password only.** There is no email-code or magic-link sign-in, and
+email is spent sparingly: exactly two things send one, each behind a 60-second
+button cooldown (`useCooldown`).
+
+| Step | What happens |
+|---|---|
+| Sign up | `/signup` → `auth.signUp` → **Confirm signup** email → `/auth/confirm?type=email` → confirmed and signed in → `/` |
+| Sign in | `/login` checks `email_account_status()` first: `none` → `/signup?from=login&email=…` with "No account found"; `unconfirmed` → "confirm first" + resend; else `signInWithPassword` |
+| Forgot | `/forgot-password` (same check) → `resetPasswordForEmail` → **Reset password** email → `/auth/confirm?type=recovery` → `/reset-password` → `auth.updateUser({ password })` |
+
+Both email links use `token_hash` verified server-side by `/auth/confirm`, so
+they work in any browser or on another device. Their HTML lives in
+`supabase/email-templates/` and must be pasted into Supabase; their
+`{{ .RedirectTo }}` must be on the Redirect URLs allow-list. If the
+`email_account_status` call fails (migration 006 not run), the pages fall back
+to a plain password attempt rather than blocking sign-in.
+
+Passwords live only in Supabase Auth (`auth.users`, hashed); no app table
+stores one. `lib/supabase/server.js` is **async** — Next 16 removed synchronous
+`cookies()`, so route handlers must `await createClient()`.
+
+`/demo` has no sign-in pages: it skips auth entirely. Auth changes are tested
+on `localhost:3000/login` against the real project with a throwaway address.
 
 `app/layout.js` loads the three fonts (Space Grotesk / Inter / IBM Plex Mono),
 wraps everything in `ThemeProvider`, and inlines a no-flash script that reads
@@ -315,9 +351,14 @@ append-only: no UPDATE policy, plus a trigger that rejects updates outright.
 `handle_new_user()` seeds a new sign-up with settings, 11 categories and 9
 credit sources.
 
+`email_account_status(email)` returns `'none' | 'unconfirmed' | 'confirmed'`.
+It is `security definer`, callable by `anon`, and reveals only whether an
+address has an account — an accepted trade-off so `/login` can send unknown
+emails to `/signup` without spending an email.
+
 Migrations: `001` cycle reset day + snapshots · `002` credits alongside debits
 · `003` editable credit sources · `004` opening balance · `005` the lending
-ledger.
+ledger · `006` `email_account_status()` for the sign-in pages.
 
 `handle_new_user()` seeds neither people nor lending entries, on purpose:
 whose names belong in that table is personal, and a starter list of invented
@@ -335,6 +376,12 @@ never cascade — deleting a category or source must never delete an entry.
 `lib/utils.js` (314 lines) — formatting, the debit/credit helpers, cycle maths.
 The single source of truth for domain logic; prefer adding here over
 re-deriving in a view.
+
+`lib/authHelpers.js` — pure sign-in rules: route guarding
+(`authRedirectFor`), safe redirect paths, password checks, plain-English auth
+errors. `lib/useCooldown.js` — the countdown on every email-sending button.
+`components/auth/AuthCard.js` — the shared sign-in card, fields, buttons and
+`enterApp()` (a deliberate full reload into `/` after sign-in).
 
 `lib/icons.js` — the allow-listed lucide icons. **A new icon name must be added
 to `ICON_MAP` or it silently renders as `MoreHorizontal`.**
@@ -418,6 +465,7 @@ extension, so without it a test cannot import a component at all.
 | `tests/demoData.test.js` | determinism, never seeds the future, both credit flavours present, the demo's own cash chain |
 | `tests/lending.test.js` | direction carries the sign, a repayment nets down, the two headline figures never cancel, deleted people keep separate buckets, and lending never reaches the spend ledger |
 | `tests/lendingView.test.js` | the Lending screen renders, states each balance the right way round, and survives an empty store |
+| `tests/authHelpers.test.js` | signed-out visitors reach only the sign-in pages, `/reset-password` needs a session, stray email-link tokens are forwarded, redirects never leave the site, new-password rules, and plain-English errors |
 
 These are money calculations, so the suite is mutation-checked: breaking the
 boundary comparison in `cashBalanceBefore`, dropping the opening-balance anchor,
